@@ -4,7 +4,9 @@ Debug test for Noon scraping - run with debug=True flag
 """
 
 import logging
+
 from browser import PriceScraper
+from main import result_price_label
 
 # Configure logging to show all messages
 logging.basicConfig(
@@ -39,8 +41,9 @@ def test_noon_debug():
         for i, result in enumerate(results, 1):
             print(f"\n{i}. Platform: {result['platform']}")
             print(f"   Product: {result['product'][:80]}")
-            print(f"   Price: {result['price']}")
-            print(f"   Link: {result['link'][:80] if result['link'] != 'N/A' else 'N/A'}")
+            print(f"   Price: {result_price_label(result)}")
+            link = result.get("link") or "N/A"
+            print(f"   Link: {link[:80] if link != 'N/A' else 'N/A'}")
     
     finally:
         scraper.close()

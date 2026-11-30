@@ -5,19 +5,34 @@ This module contains the PriceScraper class which handles automated
 browser-based scraping of Amazon and Noon platforms using Selenium WebDriver.
 """
 
+from __future__ import annotations
+
 import logging
 import time
+from typing import Any
+
 from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.common.by import By
+
+from config import (
+    AMAZON_MARKETS,
+    NOON_MARKETS,
+    build_amazon_search_url,
+    build_noon_search_url,
+    get_amazon_wait_seconds,
+    get_headless,
+    get_noon_wait_seconds,
+    get_page_load_timeout,
+    get_user_agent,
+)
+from pricing import parse_noon_price
 
 # Configure logging for debugging scraping operations
 logger = logging.getLogger(__name__)
 
 # ============================================================================
-# CONSTANTS: CSS selectors, XPaths, and configuration for web scraping
+# CONSTANTS: CSS selectors and XPaths for web scraping
 # ============================================================================
 
 # Product XPath selectors for Amazon
@@ -29,87 +44,78 @@ AMAZON_PRODUCT_XPATH = '//div[@data-component-type="s-search-result"]'
 # WHY: data-qa attributes are typically stable identifiers used by Noon for testing
 NOON_PRODUCT_XPATH = '//div[@data-qa="plp-product-box"]'
 
-# Timeout configuration
-# WHY: Increased timeouts prevent premature failures on slow connections
-# while still having reasonable limits to avoid hanging indefinitely
-WAIT_TIMEOUT = 20
-
-# Base URLs for each platform with country mappings
-AMAZON_MARKETS = {
-    'Saudi Arabia': 'https://www.amazon.sa',
-    'UAE': 'https://www.amazon.ae',
-    'Egypt': 'https://www.amazon.eg',
-}
-
-NOON_MARKETS = {
-    'Saudi Arabia': 'https://www.noon.com/saudi-en',
-    'UAE': 'https://www.noon.com/uae-en',
-    'Egypt': 'https://www.noon.com/egypt-en',
-}
+# Re-exported so existing imports from this module keep working.
+__all__ = [
+    "AMAZON_MARKETS",
+    "AMAZON_PRODUCT_XPATH",
+    "NOON_MARKETS",
+    "NOON_PRODUCT_XPATH",
+    "PriceScraper",
+    "parse_noon_price",
+]
 
 
 class PriceScraper:
     """
     Automated web scraper for price tracking across e-commerce platforms.
-    
-    Uses Selenium WebDriver with Chrome in headless mode for efficient
-    background scraping without opening a visible browser window.
-    
+
+    Uses Selenium WebDriver with Chrome. Headless mode is the default;
+    set ``PRICE_TRACKER_HEADLESS=0`` to show the window.
+
     Attributes:
-        market (str): The market/region to scrape (e.g., "Saudi Arabia")
-        driver (webdriver.Chrome): Selenium Chrome WebDriver instance
+        market: The market/region to scrape (for example ``"Saudi Arabia"``).
+        driver: Selenium Chrome WebDriver instance.
     """
-    
-    def __init__(self, market):
+
+    def __init__(self, market: str) -> None:
         """
         Initialize the price scraper with a specific market.
-        
+
         WHY: Initializing the browser once and reusing it is more efficient than
         creating new browser instances for each scraping operation.
-        
+
         Args:
-            market (str): The market to scrape (e.g., "Saudi Arabia", "UAE")
+            market: The market to scrape (for example ``"Saudi Arabia"`` or ``"UAE"``).
+                Unknown names fall back to Saudi Arabia when a search URL is built.
         """
         self.market = market
         self.driver = self._setup_driver()
-    
-    def _setup_driver(self):
+
+    def _setup_driver(self) -> webdriver.Chrome:
         """
         Configure and initialize Chrome WebDriver with optimization options.
-        
-        WHY: Headless mode runs the browser without a GUI, making it 2-3x faster
-        and using less memory. This is essential for background scraping tasks.
-        
+
+        Headless mode, the page-load timeout, and the user-agent come from
+        ``get_headless``, ``get_page_load_timeout``, and ``get_user_agent``.
+
         Returns:
-            webdriver.Chrome: Configured Chrome WebDriver instance
+            Configured Chrome WebDriver instance.
         """
         chrome_options = Options()
-        
-        # Run browser in background without opening a window
-        chrome_options.add_argument("--headless")
-        
+
+        # Run browser in background without opening a window unless disabled.
+        if get_headless():
+            chrome_options.add_argument("--headless")
+
         # Disable shared memory usage to avoid crashes on systems with limited resources
         chrome_options.add_argument("--disable-dev-shm-usage")
-        
+
         # Disable sandboxing - may be required on some systems
         chrome_options.add_argument("--no-sandbox")
-        
+
         # Add user-agent to avoid bot detection
         # WHY: Many sites block requests from headless browsers. Adding a real user-agent
         # makes the request look like it's coming from a regular browser
-        chrome_options.add_argument(
-            "user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        )
+        chrome_options.add_argument(f"user-agent={get_user_agent()}")
         
         # Additional performance optimizations
         chrome_options.add_argument("--disable-gpu")
         chrome_options.add_argument("--disable-extensions")
         
         driver = webdriver.Chrome(options=chrome_options)
-        
+
         # Set page load timeout - if page takes longer than this, raise exception
-        driver.set_page_load_timeout(15)
+        driver.set_page_load_timeout(get_page_load_timeout())
         
         logger.info(f"✓ Chrome WebDriver initialized for {self.market}")
         return driver
@@ -134,7 +140,7 @@ class PriceScraper:
                 title_text = title_elem.text.strip()
                 if title_text:
                     return title_text
-            except:
+            except Exception:
                 pass
             
             # Strategy 2: Try h3 heading
@@ -143,7 +149,7 @@ class PriceScraper:
                 title_text = title_elem.text.strip()
                 if title_text:
                     return title_text
-            except:
+            except Exception:
                 pass
             
             # Strategy 3: Try span with specific data attribute (Amazon format)
@@ -152,7 +158,7 @@ class PriceScraper:
                 title_text = title_elem.text.strip()
                 if title_text:
                     return title_text
-            except:
+            except Exception:
                 pass
             
             # Strategy 4: Try any element with large text (likely title)
@@ -163,7 +169,7 @@ class PriceScraper:
                     text = span.text.strip()
                     if text and len(text) > 10:
                         return text
-            except:
+            except Exception:
                 pass
             
             return "N/A"
@@ -172,105 +178,10 @@ class PriceScraper:
             logger.debug(f"Error extracting title: {e}")
             return "N/A"
     
-    def _parse_noon_price(self, price_string):
-        """
-        Parse Noon's mixed price format into structured fields.
-        
-        Noon combines current price, original price, and discount in one string:
-        "4,099\n5,899\n30% OFF\n#2 in Notebook Laptops\nFree Delivery"
-        
-        This extracts:
-        - current_price: The final price (e.g., 4099)
-        - original_price: The original price (e.g., 5899)
-        - discount_percentage: The discount % (e.g., 30)
-        
-        Args:
-            price_string (str): Raw price string from Noon
-            
-        Returns:
-            dict: Parsed price data with keys: current, original, discount_percent
-        """
-        import re
-        
-        result = {
-            'current': 'N/A',
-            'original': 'N/A',
-            'discount_percent': 'N/A'
-        }
-        
-        if not price_string or price_string == "N/A":
-            return result
-        
-        try:
-            # Split by newline to get individual components
-            lines = [line.strip() for line in price_string.split('\n') if line.strip()]
-            
-            # Find all numbers (prices) from the first few lines only
-            # Prices usually appear in the first 3 lines before metadata
-            numbers = []
-            discount = None
-            
-            for idx, line in enumerate(lines):
-                # Stop looking for prices after we've checked enough lines
-                # Prices are typically in the first 3 lines
-                if idx > 4:
-                    break
-                
-                # Look for discount percentage first (it contains both number and %)
-                discount_match = re.search(r'(\d+)\s*%\s*OFF', line, re.IGNORECASE)
-                if discount_match:
-                    discount = int(discount_match.group(1))
-                    continue
-                
-                # Skip lines that clearly contain rankings or other metadata
-                if any(keyword in line.lower() for keyword in ['rank', '#', 'in', 'fast', 'left', 'stock']):
-                    continue
-                
-                # Extract price numbers (handle comma separators, e.g., "4,099")
-                # Only match if the line looks like a price (mostly numbers)
-                if re.search(r'^\d{1,2},?\d{3}$|^\d+$', line):
-                    num_str = line.replace(',', '')
-                    try:
-                        num = int(float(num_str))
-                        # Only add if it's a reasonable price (> 50 SAR, < 1 million)
-                        if 50 < num < 1000000:
-                            numbers.append(num)
-                    except ValueError:
-                        pass
-            
-            # Assign extracted values
-            # First number is usually current price, second is original (or vice versa)
-            if len(numbers) >= 2:
-                # If current < original, they're in the right order
-                # Otherwise, swap them
-                if numbers[0] < numbers[1]:
-                    result['current'] = numbers[0]
-                    result['original'] = numbers[1]
-                else:
-                    result['current'] = numbers[1]
-                    result['original'] = numbers[0]
-            elif len(numbers) == 1:
-                # Only one price found
-                result['current'] = numbers[0]
-            
-            # Add discount if found
-            if discount:
-                result['discount_percent'] = discount
-            elif result['current'] != 'N/A' and result['original'] != 'N/A':
-                # Calculate discount if not explicitly stated
-                try:
-                    calculated_discount = round(
-                        ((result['original'] - result['current']) / result['original']) * 100
-                    )
-                    result['discount_percent'] = calculated_discount
-                except:
-                    pass
-        
-        except Exception as e:
-            logger.debug(f"Error parsing Noon price: {e}")
-        
-        return result
-    
+    def _parse_noon_price(self, price_string: str | None) -> dict[str, int | str]:
+        """Parse Noon card text. See :func:`pricing.parse_noon_price`."""
+        return parse_noon_price(price_string)
+
     def _extract_price(self, element, debug=False):
         """
         Extract price from a product element using multiple selector strategies.
@@ -299,7 +210,7 @@ class PriceScraper:
                         logger.debug(f"  ✓ Found price via a-price-whole: {price_text.strip()}")
                     return price_text.strip()
                 strategies_tried.append("a-price-whole (found but empty)")
-            except:
+            except Exception:
                 strategies_tried.append("a-price-whole")
             
             # Strategy 2: Try generic price-related class
@@ -313,7 +224,7 @@ class PriceScraper:
                         logger.debug(f"  ✓ Found price via price class: {price_text.strip()}")
                     return price_text.strip()
                 strategies_tried.append("price class (found but empty)")
-            except:
+            except Exception:
                 strategies_tried.append("price class")
             
             # Strategy 3: Try data-price attribute (some platforms use this)
@@ -325,7 +236,7 @@ class PriceScraper:
                         logger.debug(f"  ✓ Found price via data-price: {price_text.strip()}")
                     return price_text.strip()
                 strategies_tried.append("data-price")
-            except:
+            except Exception:
                 strategies_tried.append("data-price")
             
             # Strategy 4: Look for SAR/AED currency indicators (Noon/Saudi specific)
@@ -337,7 +248,7 @@ class PriceScraper:
                         logger.debug(f"  ✓ Found price via currency indicator: {price_text.strip()}")
                     return price_text.strip()
                 strategies_tried.append("Currency indicator")
-            except:
+            except Exception:
                 strategies_tried.append("Currency indicator")
             
             if debug:
@@ -349,25 +260,24 @@ class PriceScraper:
             logger.debug(f"Error extracting price: {e}")
             return "N/A"
     
-    def scrape_amazon(self, search_query):
+    def scrape_amazon(self, search_query: str) -> list[dict[str, Any]]:
         """
         Scrape product prices from Amazon for a given search query.
-        
+
         WHY: Separating scraping logic by platform makes the code modular and
         allows us to handle platform-specific quirks (different selectors, timing, etc.)
-        
+
         Args:
-            search_query (str): Product to search for (e.g., "laptop")
-            
+            search_query: Product to search for (for example ``"laptop"``).
+
         Returns:
-            list: List of dicts with keys: platform, product, price, link
+            Dicts with keys ``platform``, ``product``, ``price``, and ``link``.
         """
         results = []
         
         try:
-            # Construct Amazon search URL
-            base_url = AMAZON_MARKETS.get(self.market, AMAZON_MARKETS['Saudi Arabia'])
-            search_url = f"{base_url}/s?k={search_query}"
+            # Construct Amazon search URL. The query is percent-encoded.
+            search_url = build_amazon_search_url(self.market, search_query)
             
             logger.debug(f"Loading Amazon URL: {search_url}")
             self.driver.get(search_url)
@@ -375,7 +285,7 @@ class PriceScraper:
             # Wait for products to load - using simple sleep for compatibility
             # WHY: Simple time.sleep() is more reliable in headless mode than WebDriverWait
             # in some cases, and is sufficient when we know expected load time
-            time.sleep(3)
+            time.sleep(get_amazon_wait_seconds())
             
             # Find all product elements on the search results page
             products = self.driver.find_elements(By.XPATH, AMAZON_PRODUCT_XPATH)
@@ -397,7 +307,7 @@ class PriceScraper:
                     try:
                         link_elem = product.find_element(By.XPATH, ".//h2/a | .//h3/a | .//a")
                         link = link_elem.get_attribute("href")
-                    except:
+                    except Exception:
                         link = "N/A"
                     
                     results.append({
@@ -418,36 +328,35 @@ class PriceScraper:
             logger.error(f"✗ Error scraping Amazon: {e}")
             return []
     
-    def scrape_noon(self, search_query, debug=False):
+    def scrape_noon(self, search_query: str, debug: bool = False) -> list[dict[str, Any]]:
         """
         Scrape product prices from Noon for a given search query.
-        
+
         WHY: Noon has stricter bot detection and requires careful timing.
         The increased wait times and page load timeout help avoid detection
         and ensure JavaScript-rendered content loads properly.
-        
+
         Args:
-            search_query (str): Product to search for (e.g., "laptop")
-            debug (bool): If True, print detailed debugging information
-            
+            search_query: Product to search for (for example ``"laptop"``).
+            debug: When True, log page size, selectors, and each card's raw price.
+
         Returns:
-            list: List of dicts with keys: platform, product, price, link
+            Dicts with keys ``platform``, ``product``, ``price``, ``price_raw``,
+            ``price_current``, ``price_original``, ``discount_percent``, and ``link``.
+            ``price`` is the raw card text, matching older callers.
         """
         results = []
         
         try:
-            # Construct Noon search URL
-            base_url = NOON_MARKETS.get(self.market, NOON_MARKETS['Saudi Arabia'])
-            search_url = f"{base_url}/search?q={search_query}"
+            # Construct Noon search URL. The query is percent-encoded.
+            search_url = build_noon_search_url(self.market, search_query)
             
             logger.debug(f"Loading Noon URL: {search_url}")
             self.driver.get(search_url)
             
-            # Wait longer for Noon's JavaScript to render products
-            # WHY: Noon uses heavy JavaScript rendering. 15 seconds ensures
-            # all product elements are loaded before we start scraping. Increased
-            # from 10s to 15s to handle slower responses.
-            time.sleep(15)
+            # Wait for Noon's JavaScript to render products.
+            # PRICE_TRACKER_NOON_WAIT_SECONDS defaults to 15 seconds.
+            time.sleep(get_noon_wait_seconds())
             
             # Debug: Check if page loaded properly
             page_source = self.driver.page_source
@@ -491,7 +400,7 @@ class PriceScraper:
                                 products = alt_products
                                 if debug:
                                     logger.info(f"🔍 DEBUG: Using alternative selector: {alt_sel}, found {len(alt_products)}")
-                    except:
+                    except Exception:
                         pass
             
             if debug:
@@ -521,12 +430,13 @@ class PriceScraper:
                     try:
                         link_elem = product.find_element(By.XPATH, ".//a")
                         link = link_elem.get_attribute("href")
-                    except:
+                    except Exception:
                         link = "N/A"
                     
                     results.append({
                         'platform': 'Noon',
                         'product': title,
+                        'price': price_raw,
                         'price_raw': price_raw,
                         'price_current': price_data['current'],
                         'price_original': price_data['original'],
@@ -547,10 +457,10 @@ class PriceScraper:
             logger.error(f"✗ Error scraping Noon: {e}")
             return []
     
-    def close(self):
+    def close(self) -> None:
         """
         Close the browser and clean up resources.
-        
+
         WHY: Properly closing the browser prevents memory leaks and zombie processes.
         This should always be called when done scraping, ideally in a try/finally block.
         """

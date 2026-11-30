@@ -205,3 +205,7 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Price tracker artifacts. Sample CSVs already in data/ stay tracked.
+data/results_*.csv
+*.html

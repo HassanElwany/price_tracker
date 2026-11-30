@@ -72,7 +72,7 @@ Selectors tried: [Primary: 12 results, Alt1: 0 results, ...]
 1. Run the debug test and check what selectors failed
 2. Look at the page HTML (see "Inspecting the HTML" below)
 3. Find the correct data-qa attribute or class name
-4. Update the selector in [browser.py](browser.py) line 25:
+4. Update `NOON_PRODUCT_XPATH` in [browser.py](browser.py):
    ```python
    NOON_PRODUCT_XPATH = '//div[@data-qa="plp-product-box"]'  # Update this
    ```
@@ -87,7 +87,7 @@ Selectors tried: [Primary: 12 results, Alt1: 0 results, ...]
    - `a-price-whole`?
    - `price class`?
    - Currency indicator?
-2. Update `_extract_price()` in [browser.py](browser.py) line 184
+2. Update `_extract_price()` in [browser.py](browser.py)
 
 ### Issue 3: "Page Source Size: 5000 bytes (too small)"
 
@@ -95,9 +95,9 @@ Selectors tried: [Primary: 12 results, Alt1: 0 results, ...]
 
 **Solutions**:
 
-- Increase wait time in [browser.py](browser.py) line 298:
-  ```python
-  time.sleep(15)  # Try increasing to 20 or 25
+- Increase the Noon wait with `PRICE_TRACKER_NOON_WAIT_SECONDS` (default 15, applied in `PriceScraper.scrape_noon`):
+  ```bash
+  PRICE_TRACKER_NOON_WAIT_SECONDS=25 python test_noon_debug.py
   ```
 - Try rotating user-agents (see "Advanced: Bot Detection" below)
 - Add delays between requests
@@ -111,13 +111,12 @@ Selectors tried: [Primary: 12 results, Alt1: 0 results, ...]
 When you run the test, modify [test_noon_debug.py](test_noon_debug.py) to save the HTML:
 
 ```python
-# Add after line 23 in test_noon_debug.py:
+# After PriceScraper is created in test_noon_debug.py:
 scraper.driver.get("https://www.noon.com/saudi-en/search?q=laptop")
 import time
 time.sleep(15)
 
-# Save the HTML
-with open("/tmp/noon_page.html", "w") as f:
+with open("/tmp/noon_page.html", "w", encoding="utf-8") as f:
     f.write(scraper.driver.page_source)
 print("Saved to /tmp/noon_page.html")
 ```
@@ -157,26 +156,15 @@ If Noon keeps blocking you (small page size), try:
 
 ### Option 1: Increase Wait Time
 
-[browser.py](browser.py) line 298:
-
-```python
-time.sleep(20)  # Instead of 15
+```bash
+PRICE_TRACKER_NOON_WAIT_SECONDS=25 python test_noon_debug.py
 ```
+
+The default of 15 seconds is `PRICE_TRACKER_NOON_WAIT_SECONDS`, read in `PriceScraper.scrape_noon`.
 
 ### Option 2: Better User-Agent
 
-[browser.py](browser.py) line 83-86:
-
-```python
-# Add this - randomize the user agent
-import random
-agents = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
-]
-chrome_options.add_argument(f"user-agent={random.choice(agents)}")
-```
+Set `PRICE_TRACKER_USER_AGENT` to a current desktop browser string. The built-in default is `DEFAULT_USER_AGENT` in [config.py](config.py). `PriceScraper._setup_driver` applies it.
 
 ### Option 3: Add Delays
 
@@ -194,9 +182,9 @@ time.sleep(5)
 # Then scrape noon
 ```
 
-### Option 4: Use Residential Proxy
+### Option 4: Proxy
 
-If Noon blocks frequently, you might need a proxy server.
+This project does not configure a proxy. A proxy would have to be added on the Chrome options inside `PriceScraper._setup_driver`.
 
 ---
 
@@ -224,7 +212,7 @@ If Noon blocks frequently, you might need a proxy server.
    Right-click product > Inspect > Look for data-qa="..."
    ```
 
-5. **Update [browser.py](browser.py) line 25**:
+5. **Update `NOON_PRODUCT_XPATH` in [browser.py](browser.py)**:
 
    ```python
    NOON_PRODUCT_XPATH = '//div[@data-qa="new-value-here"]'
@@ -252,7 +240,7 @@ If Noon blocks frequently, you might need a proxy server.
    <span data-price="2499">...</span> ← Or data attribute
    ```
 
-4. **Add new selector to `_extract_price()` in [browser.py](browser.py) line 184**:
+4. **Add new selector to `_extract_price()` in [browser.py](browser.py)**:
 
    ```python
    # Strategy 5: Try your new selector
@@ -260,7 +248,7 @@ If Noon blocks frequently, you might need a proxy server.
        price_elem = element.find_element(By.XPATH, ".//*[contains(@class, 'product-price')]")
        if price_elem.text:
            return price_elem.text.strip()
-   except:
+   except Exception:
        pass
    ```
 

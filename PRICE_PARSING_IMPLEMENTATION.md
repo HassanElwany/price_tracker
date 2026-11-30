@@ -25,9 +25,9 @@ Free Delivery
 
 ## Implementation Details
 
-### 1. New Function: `_parse_noon_price()`
+### 1. New Function: `parse_noon_price()`
 
-**Location**: [browser.py](browser.py#L150-L250)
+**Location**: [pricing.py](pricing.py). `PriceScraper._parse_noon_price` calls it.
 
 **Features**:
 
@@ -48,7 +48,7 @@ Free Delivery
 
 ### 2. Updated `scrape_noon()` Result Format
 
-**Location**: [browser.py](browser.py#L397-L418)
+**Location**: `PriceScraper.scrape_noon` in [browser.py](browser.py)
 
 **Old Result Structure**:
 
@@ -77,7 +77,7 @@ Free Delivery
 
 ### 3. Updated CSV Export
 
-**Location**: [main.py](main.py#L30-L80)
+**Location**: `save_results` in [main.py](main.py)
 
 **New CSV Columns**:
 
@@ -134,7 +134,7 @@ for product in results:
 
 Optional improvements to implement:
 
-1. **Full-page extraction** - Extract all 50 products instead of 10
+1. **Pagination** - The scraper already keeps every product card on the first results page. Following later pages is not implemented.
 2. **Enhanced fields** - Ratings, seller info, stock status as separate columns
 3. **Price history** - Track price changes over time
 
