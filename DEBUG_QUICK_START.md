@@ -86,7 +86,7 @@ The tool will tell you something like:
 ✓ Product Selector:
   //div[@data-qa="new-selector-here"]
 
-Update in browser.py line 25:
+Update NOON_PRODUCT_XPATH in browser.py:
   NOON_PRODUCT_XPATH = '//div[@data-qa="new-selector-here"]'
 ```
 
@@ -108,7 +108,7 @@ If prices still show "N/A":
 2. Open `/tmp/noon_page.html` in your browser
 3. Right-click a product → Inspect
 4. Find where the price is in the HTML
-5. Update the price selectors in [browser.py](browser.py) around line 200
+5. Update the price selectors in `PriceScraper._extract_price` in [browser.py](browser.py)
 
 ---
 
@@ -116,27 +116,18 @@ If prices still show "N/A":
 
 ### Option A: Increase Wait Time (Safest)
 
-Edit [browser.py](browser.py) line 298:
-
-```python
-time.sleep(15)  # Change to 20 or 25
-```
-
-Then test:
+Noon waits `PRICE_TRACKER_NOON_WAIT_SECONDS` seconds after the page loads (default 15). The pause is in `PriceScraper.scrape_noon`.
 
 ```bash
-python test_noon_debug.py
+PRICE_TRACKER_NOON_WAIT_SECONDS=25 python test_noon_debug.py
 ```
 
 ### Option B: Better User-Agent
 
-Edit [browser.py](browser.py) line 83-86:
+Set `PRICE_TRACKER_USER_AGENT`. The default is `DEFAULT_USER_AGENT` in [config.py](config.py).
 
-```python
-# Update user-agent or add randomization
-chrome_options.add_argument(
-    "user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-)
+```bash
+PRICE_TRACKER_USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" python test_noon_debug.py
 ```
 
 ### Option C: Add Delays Between Requests
@@ -188,7 +179,7 @@ noon_results = scraper.scrape_noon(product)
 
    Look for: `🎯 Best selector: ...`
 
-3. **Update browser.py** line 25 with the new selector
+3. **Update `NOON_PRODUCT_XPATH` in browser.py** with the new selector
 
 4. **Test**:
    ```bash
@@ -216,7 +207,7 @@ noon_results = scraper.scrape_noon(product)
    - Is it data-attribute? `<span data-price=...>`
    - Is it containing SAR? `<span>2,499 SAR</span>`
 
-4. **Update `_extract_price()` in [browser.py](browser.py)** around line 200:
+4. **Update `_extract_price()` in [browser.py](browser.py)**:
    Add a new strategy for your selector
 
 5. **Test**:

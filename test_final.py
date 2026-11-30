@@ -4,8 +4,9 @@ Final verification test - run the complete price tracker workflow.
 """
 
 import sys
-import time
+
 from browser import PriceScraper
+from main import result_price_label, save_results
 
 def main():
     print("\n" + "="*70)
@@ -31,7 +32,7 @@ def main():
         if amazon_results:
             for i, r in enumerate(amazon_results[:2], 1):
                 print(f"  {i}. {r['product'][:60]}")
-                print(f"     Price: {r['price']}")
+                print(f"     Price: {result_price_label(r)}")
         
         all_results.extend(amazon_results)
         
@@ -43,7 +44,7 @@ def main():
         if noon_results:
             for i, r in enumerate(noon_results[:2], 1):
                 print(f"  {i}. {r['product'][:60]}")
-                print(f"     Price: {r['price'][:20]}...")
+                print(f"     Price: {result_price_label(r)}")
         
         all_results.extend(noon_results)
         
@@ -53,20 +54,9 @@ def main():
         print(f"Amazon: {len(amazon_results)} | Noon: {len(noon_results)}")
         print("="*70)
         
-        # Verify CSV would be created
-        import csv
-        from datetime import datetime
-        
         if all_results:
-            filename = f"results_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-            filepath = f"data/{filename}"
-            
-            with open(filepath, 'w', newline='', encoding='utf-8') as f:
-                writer = csv.DictWriter(f, fieldnames=['platform', 'product', 'price', 'link'])
-                writer.writeheader()
-                writer.writerows(all_results)
-            
-            print(f"\n✓ Results would be saved to: {filepath}")
+            filepath = save_results(all_results)
+            print(f"\n✓ Results saved to: {filepath}")
         
         return all_results
         

@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "price-tracker"
+version = "0.1.0"
+description = "Compare Amazon and Noon prices in Saudi Arabia, the UAE, and Egypt, and export the results to CSV."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Hassan Elwany" }]
+keywords = [
+    "price-tracker",
+    "web-scraping",
+    "selenium",
+    "amazon",
+    "noon",
+    "ecommerce",
+]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: WWW/HTTP",
+]
+dependencies = [
+    "selenium>=4.6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+]
+
+[project.scripts]
+price-tracker = "main:main"
+price-tracker-noon = "run_scraper:main"
+
+[project.urls]
+Homepage = "https://github.com/HassanElwany/price_tracker"
+Issues = "https://github.com/HassanElwany/price_tracker/issues"
+Repository = "https://github.com/HassanElwany/price_tracker"
+
+[tool.setuptools]
+py-modules = ["main", "browser", "config", "pricing", "run_scraper"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

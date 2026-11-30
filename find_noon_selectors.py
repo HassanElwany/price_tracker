@@ -148,7 +148,7 @@ def find_noon_selectors():
             print("SUMMARY")
             print("="*70)
             print(f"\n✓ Product Selector:\n  {best_selector}")
-            print(f"\n→ Update in browser.py line 25:")
+            print("\n→ Update NOON_PRODUCT_XPATH in browser.py:")
             print(f"  NOON_PRODUCT_XPATH = '{best_selector}'")
             print("\n→ Check /tmp/noon_first_product.html to manually inspect")
             print("→ Look for price/title selectors in the HTML")

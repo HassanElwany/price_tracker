@@ -4,7 +4,9 @@ Quick test script to verify scraper functionality without interactive input.
 """
 
 import logging
+
 from browser import PriceScraper
+from main import result_price_label
 
 # Set up logging
 logging.basicConfig(
@@ -31,7 +33,7 @@ def main():
         print(f"✓ Found {len(amazon_results)} products on Amazon")
         for i, result in enumerate(amazon_results[:3], 1):
             print(f"  {i}. {result['product'][:50]}")
-            print(f"     Price: {result['price']}")
+            print(f"     Price: {result_price_label(result)}")
         
         # Test Noon scraping
         print("\n>>> Scraping Noon...")
@@ -39,7 +41,7 @@ def main():
         print(f"✓ Found {len(noon_results)} products on Noon")
         for i, result in enumerate(noon_results[:3], 1):
             print(f"  {i}. {result['product'][:50]}")
-            print(f"     Price: {result['price']}")
+            print(f"     Price: {result_price_label(result)}")
         
         # Summary
         total = len(amazon_results) + len(noon_results)
